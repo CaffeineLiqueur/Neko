@@ -1,0 +1,34 @@
+# 含 API Key 的配置可放入 .env（可选）
+.env
+.env.local
+# 用户实际配置（含 API Key 或本地选择），不提交
+config/api.json
+config/secrets.json
+config/mood_state.json
+# 天气模块：IP 定位后记住的城市（运行时生成），不提交
+config/weather.json
+# 运行状态 / 缓存 / 当前选择：程序自管、删了可再生，且含个人互动记录，不提交
+config/effects.json
+config/bongo.json
+# 外部 IDE（WorkBuddy）的工作目录：记忆、设计稿、技能草稿，本地私有
+.workbuddy/
+# 工作台与运行数据：台账 / 待办 / 聊天记录 / 缓存，全部是本地用户内容，不提交
+data/*
+!data/README.md
+*.tmp
+*.pyc
+__pycache__/
+.idea/
+dist/
+build/
+*.spec.bak
+
+# 本机单测：这几支只在本机跑，不进仓库（要复现时 git add -f）
+unit_tests/test_bongo_modes.py
+unit_tests/test_bongo_piano.py
+unit_tests/test_chat_store.py
+unit_tests/test_context_builder.py
+unit_tests/test_plans_store.py
+unit_tests/test_relative_imports.py
+unit_tests/test_user_memory.py
+unit_tests/test_weather_anim.py

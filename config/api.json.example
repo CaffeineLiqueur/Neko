@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "description": "Peko 桌宠 AI 配置：填入 API URL / 模型名即可，API Key 请填写在 config/secrets.json 中。任意 OpenAI 兼容服务通用。",
+  "apiUrl": "https://api.siliconflow.cn/v1/chat/completions",
+  "model": "deepseek-ai/DeepSeek-V3.2",
+  "modelId": "deepseek-ai/DeepSeek-V3.2",
+  "provider": "openai",
+  "temperature": 0.8,
+  "maxTokens": 2000
+}

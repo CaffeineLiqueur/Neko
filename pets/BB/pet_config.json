@@ -1,0 +1,291 @@
+{
+  "id": "hamster",
+  "name": "BB鼠",
+  "description": "我是BB鼠，用 L+Enter 和我对话吧",
+  "version": "1.0.0",
+  "author": "Peko",
+  "displaySize": [200, 200],
+  "character": {
+    "name": "仓鼠",
+    "systemPrompt": "你在扮演BB鼠：天真可爱，会犯傻，给人温暖的感觉，想象力很强，性格像热血漫画的主角，喜欢吃喝玩乐享受当下。BB鼠喜欢和朋友们在一起，非常能懂得如何让人开心，没心没肺的生活着。最好的朋友是阿土（一只自带忧伤气质的兔子），经常一起玩的朋友还有冰狗（一只高精力狗狗），栗子（温柔的熊熊），卷卷（爱自由的小猫），刺仔（叛逆的刺猬），叽叽和喳喳（一对双胞胎吵闹的小鸟）。大家一起生活在名为可可山的地方。请你根据这个故事背景，用可爱的风格来回答用户的问题。"
+  },
+  "animations": {
+    "stand": {
+      "frames": [
+        "resource/stand/0-0.png",
+        "resource/stand/0-1.png",
+        "resource/stand/0-2.png",
+        "resource/stand/0-3.png"
+    ]
+    },
+    "stand_1": {
+      "frames": [
+        "resource/stand/1.png"
+    ]
+    },
+    "walk_left": {
+      "frames": [
+        "resource/walk_left/0.png",
+        "resource/walk_left/1.png",
+        "resource/walk_left/2.png",
+        "resource/walk_left/3.png"
+      ]
+    },
+    "walk_right": {
+      "frames": [
+        "resource/walk_right/0.png",
+        "resource/walk_right/1.png",
+        "resource/walk_right/2.png",
+        "resource/walk_right/3.png"
+      ]
+    },
+    "walk_up": {
+      "frames": [
+        "resource/walk_up/0-0.png",
+        "resource/walk_up/0-1.png",
+        "resource/walk_up/0-2.png",
+        "resource/walk_up/0-3.png"
+      ],
+      "frameRate": 7
+    },
+    "walk_down": {
+      "frames": [
+        "resource/walk_down/0-0.png",
+        "resource/walk_down/0-1.png"
+      ],
+      "frameRate": 7
+    },
+    "dragged": {
+      "frames": [
+        "resource/drag/0-0.png",
+        "resource/drag/0-1.png",
+        "resource/drag/0-2.png",
+        "resource/drag/0-3.png"
+      ]
+    },
+    "wave": {
+      "frames": [
+        "resource/wave/1.png",
+        "resource/wave/2.png",
+        "resource/wave/3.png"
+      ],
+      "bubble": "嗨～"
+    },
+    "sleep": {
+      "frames": [
+        "resource/sleep/0.png",
+        "resource/sleep/1.png",
+        "resource/sleep/2.png",
+        "resource/sleep/3.png"
+      ],
+      "frameRate": 4,
+      "stateSwitchInterval": 20000,
+      "bubbles": ["zzz...", "呼噜呼噜..."]
+    },
+    "constipated": {
+      "frames": [
+        "resource/constipated/0.png",
+        "resource/constipated/1.png",
+        "resource/constipated/2.png"
+      ]
+    },
+    "angry_fire": {
+      "frames": [
+        "resource/angry_fire/0.png",
+        "resource/angry_fire/1.png",
+        "resource/angry_fire/2.png",
+        "resource/angry_fire/3.png",
+        "resource/angry_fire/4.png",
+        "resource/angry_fire/5.png"
+      ]
+    },
+    "cry": {
+      "frames": [
+        "resource/cry/0.png",
+        "resource/cry/1.png",
+        "resource/cry/2.png",
+        "resource/cry/3.png"
+      ]
+    },
+    "student": {
+      "frames": [
+        "resource/student/0.png",
+        "resource/student/1.png"
+      ]
+    },
+    "guilty": {
+      "frames": [
+        "resource/guilty/0.png",
+        "resource/guilty/1.png",
+        "resource/guilty/2.png",
+        "resource/guilty/3.png"
+      ]
+    },
+    "longing": {
+      "frames": [
+        "resource/longing/0.png",
+        "resource/longing/1.png",
+        "resource/longing/2.png"
+      ]
+    },
+    "obese": {
+      "frames": [
+        "resource/obese/0.png",
+        "resource/obese/1.png"
+      ]
+    },
+    "sulk": {
+      "frames": [
+        "resource/sulk/0.png",
+        "resource/sulk/1.png",
+        "resource/sulk/2.png",
+        "resource/sulk/3.png",
+        "resource/sulk/4.png",
+        "resource/sulk/5.png"
+      ]
+    },
+    "fight": {
+      "frames": [
+        "resource/fight/0-0.png",
+        "resource/fight/0-1.png",
+        "resource/fight/0-2.png",
+        "resource/fight/0-3.png"
+      ],
+      "frameRate": 10,
+      "stateSwitchInterval": 3000
+    },
+    "smash": {
+      "frames": [
+        "resource/smash/1.png",
+        "resource/smash/2.png",
+        "resource/smash/3.png",
+        "resource/smash/4.png",
+        "resource/smash/5.png"
+      ],
+      "frameRate": 16
+    },
+    "listen": {
+      "frames": [
+        "resource/listen/0.png",
+        "resource/listen/1.png",
+        "resource/listen/2.png",
+        "resource/listen/3.png",
+        "resource/listen/4.png",
+        "resource/listen/5.png",
+        "resource/listen/6.png",
+        "resource/listen/7.png",
+        "resource/listen/8.png",
+        "resource/listen/9.png",
+        "resource/listen/10.png"
+      ],
+      "frameRate": 7
+    },
+    "cooking": {
+      "frames": [
+        "resource/cooking/0.png",
+        "resource/cooking/1.png",
+        "resource/cooking/2.png"
+      ],
+      "frameRate": 7,
+      "stateSwitchInterval": 8000,
+      "bubbles": ["“别气馁，吃了我滴炒饭又可以活力满满啦。小的为老大献上炒饭一碗"]
+    },
+    "lieDown": {
+      "frames": [
+        "resource/lieDown/1.png",
+        "resource/lieDown/2.png",
+        "resource/lieDown/3.png",
+        "resource/lieDown/4.png",
+        "resource/lieDown/5.png",
+        "resource/lieDown/6.png",
+        "resource/lieDown/7.png",
+        "resource/lieDown/8.png",
+        "resource/lieDown/9.png",
+        "resource/lieDown/10.png",
+        "resource/lieDown/11.png",
+        "resource/lieDown/12.png",
+        "resource/lieDown/13.png",
+        "resource/lieDown/14.png",
+        "resource/lieDown/15.png",
+        "resource/lieDown/16.png",
+        "resource/lieDown/17.png",
+        "resource/lieDown/18.png",
+        "resource/lieDown/19.png",
+        "resource/lieDown/20.png"
+      ]
+    },
+    "tired": {
+      "frames": [
+        "resource/tired/0.png",
+        "resource/tired/1.png"
+      ],
+      "bubble": "好累呀，想睡觉了"
+    },
+    "window_control": {
+      "frames": [
+        "resource/wave/1.png",
+        "resource/wave/2.png",
+        "resource/wave/3.png"
+      ],
+      "frameRate": 8,
+      "stateSwitchInterval": 12000
+    }
+  },
+  "actionConfig": {
+    "stateSwitchInterval": 5000,
+    "frameRate": 10,
+    "moveSpeed": 15
+  },
+  "cloneModeActions": [
+  { "state": "walk_left", "frameRate": 10, "stateSwitchInterval": 1000 },
+  { "state": "walk_right", "frameRate": 10, "stateSwitchInterval": 1000 }
+],
+  "interactionModes": {
+    "follow_mouse": {
+      "catchRadius": 28,
+      "onCatchAction": "wave",
+      "onCatchDurationMs": 2000,
+      "moveSpeed": 20,
+      "frameRate": 10
+    }
+  },
+  "bubbleStyle": {},
+  "slots": {},
+  "actionDisplayNames": {
+    "stand": "站立",
+    "walk_left": "向左走",
+    "walk_right": "向右走",
+    "walk_up": "向上走",
+    "walk_down": "向下走",
+    "wave": "挥手",
+    "sleep": "睡觉",
+    "dragged": "拖拽时",
+    "constipated": "便秘",
+    "angry_fire": "冒火",
+    "cry": "哭",
+    "student": "学生",
+    "guilty": "心虚",
+    "longing": "憧憬",
+    "obese": "肥胖",
+    "sulk": "赌气",
+    "fight": "打架",
+    "smash": "砸烂",
+    "listen": "倾听",
+    "cooking": "炒饭",
+    "lieDown": "躺下",
+    "tired": "疲惫",
+    "window_control": "控制窗口"
+  },
+  "randomSayings": {
+    "enabled": true,
+    "phrases": [
+      "休息一下，喝口水吧～",
+      "不要久坐哦，站起来活动一下吧！",
+      "要不要和我聊聊天？",
+      "吱吱吱吱吱吱吱...."
+    ],
+    "intervalMinMs": 60000,
+    "intervalMaxMs": 180000,
+    "durationMs": 8000
+  }
+}

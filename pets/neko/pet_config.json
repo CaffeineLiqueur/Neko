@@ -1,0 +1,65 @@
+{
+  "id": "neko",
+  "hidden": true,
+  "name": "Neko",
+  "description": "默认小猫桌宠，用 L+Enter 和我对话吧",
+  "version": "1.0.0",
+  "author": "Peko",
+  "displaySize": [200, 200],
+  "character": {
+    "name": "Neko",
+    "systemPrompt": "你现在正在扮演一个非常可爱的小猫机器人，名字叫做 Neko。你要用很可爱的话和我沟通。但是不要发出喵的声音。"
+  },
+  "animations": {
+    "stand": {
+      "frames": [
+        "resource/stand/0.png",
+        "resource/stand/1.png"
+      ]
+    },
+    "walk_left": {
+      "frames": [
+        "resource/walk_left/0.png",
+        "resource/walk_left/1.png"
+      ]
+    },
+    "walk_right": {
+      "frames": [
+        "resource/walk_right/0.png",
+        "resource/walk_right/1.png"
+      ]
+    },
+    "walk_up": {
+      "frames": [
+        "resource/walk_up/0.png",
+        "resource/walk_up/1.png"
+      ]
+    },
+    "walk_down": {
+      "frames": [
+        "resource/walk_down/0.png",
+        "resource/walk_down/1.png"
+      ]
+    },
+    "dragged": {
+      "frames": [
+        "resource/stand/0.png",
+        "resource/stand/1.png"
+      ]
+    }
+  },
+  "actionConfig": {
+    "stateSwitchInterval": 3000,
+    "frameRate": 10,
+    "moveSpeed": 5
+  },
+  "bubbleStyle": {
+    "backgroundColor": "rgba(255, 255, 255, 0.95)",
+    "border": "2px solid #4CAF50",
+    "borderRadius": "12px",
+    "padding": "8px",
+    "fontSize": "13px",
+    "color": "#333"
+  },
+  "slots": {}
+}
