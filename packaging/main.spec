@@ -102,6 +102,10 @@ if sys.platform == 'darwin':
         coll,
         name='Peko.app',
         icon=exe_icon,
+        # 固定 bundle identifier：macOS 的「输入监控」TCC 授权是按 app 身份记录的，
+        # 缺了它系统认不稳（ad-hoc 签名 CDHash 每次打包都变），用户勾了仍被判未授权。
+        # 这只是给 app 一个固定身份证（写进 Info.plist），不是打包逻辑改动，零崩溃风险。
+        bundle_identifier='com.junejay.peko',
     )
 else:
     exe = EXE(

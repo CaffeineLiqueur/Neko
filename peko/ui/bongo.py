@@ -2071,11 +2071,18 @@ def _mac_keyboard_trusted() -> bool:
         print(f"[Peko] import Quartz 失败: {exc!r}（pyobjc 可能没打进包）")
         return True
     try:
-        ok = bool(Quartz.CGPreflightListenEventAccess())
-        print(f"[Peko] 输入监控授权 CGPreflightListenEventAccess() = {ok}")
-        return ok
+        if Quartz.CGPreflightListenEventAccess():
+            print("[Peko] 输入监控授权 CGPreflightListenEventAccess() = True")
+            return True
+        # 未授权：主动请求一次，让系统把 Peko 加进「输入监控」列表并弹授权框。
+        # 只 preflight 不 request 的话，app 可能压根没出现在系统设置列表里，
+        # 用户手动也找不到可勾的条目。
+        print("[Peko] 输入监控未授权，调用 CGRequestListenEventAccess() 请求")
+        requested = bool(Quartz.CGRequestListenEventAccess())
+        print(f"[Peko] CGRequestListenEventAccess() = {requested}")
+        return requested
     except Exception as exc:
-        print(f"[Peko] CGPreflightListenEventAccess 异常: {exc!r}")
+        print(f"[Peko] 权限检查/请求异常: {exc!r}")
         return True
 
 
