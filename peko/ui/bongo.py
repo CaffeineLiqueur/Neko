@@ -2053,37 +2053,53 @@ def _pynput_key_id(key) -> str:
 _LAST_KEY_DIAG = ""
 
 
-def _mac_keyboard_trusted() -> bool:
-    """macOS 上全局键盘监听是否已被系统放行。
+def _start_mac_key_tap(ctrl: BongoController, dispatch) -> str:
+    """macOS 专用：ctypes 直连系统 CGEventTap，不碰 pynput / pyobjc。
 
-    pynput 在 mac 上靠 CGEventTap 收键，需要的是「输入监控」授权；没有授权时
-    tap 建不起来，但它照样 start() 成功、一个事件都不给——画面开着、爪子不动，
-    用户只会觉得「开了没用」。这里用 CGPreflightListenEventAccess() 直接问系统
-    是否有「监听事件」权限。注意别用 AXIsProcessTrusted()——它查的是「辅助功能」
-    授权，跟监听键盘是两码事，用错了会导致勾了输入监控仍被判「拿不到」。
-    问不到（比如没打包 Quartz）就当已授权，交给 pynput 自己兜。
+    pynput 的 mac 后端靠 pyobjc，打包后会在原生层直接闪退（Python 拦不住），
+    所以 mac 一律走 peko.core.mackey。没授权时 tap 建不起来，这里先问系统，
+    把原因留给托盘提示。
     """
-    if sys.platform != "darwin":
-        return True
+    global _LAST_KEY_DIAG
+    from peko.core import mackey
+
     try:
-        import Quartz  # pyobjc-framework-Quartz，装 pynput 时会一起带上
+        trusted = mackey.preflight_listen_access()
     except Exception as exc:
-        print(f"[Peko] import Quartz 失败: {exc!r}（pyobjc 可能没打进包）")
-        return True
-    try:
-        ok = bool(Quartz.CGPreflightListenEventAccess())
-        print(f"[Peko] 输入监控授权 CGPreflightListenEventAccess() = {ok}")
-        return ok
-    except Exception as exc:
-        print(f"[Peko] CGPreflightListenEventAccess 异常: {exc!r}")
-        return True
+        print(f"[Peko] CGPreflightListenEventAccess 异常: {exc!r}，交给 tap 创建兜底")
+        trusted = True
+    print(f"[Peko] 输入监控授权 CGPreflightListenEventAccess() = {trusted}")
+    if not trusted:
+        _LAST_KEY_DIAG = "CGPreflightListenEventAccess() 返回 False（系统未授予输入监控）"
+        print("[Peko] 输入监控未授权，判定拿不到全局键盘")
+        return ""
+
+    def on_key(keycode: int, pressed: bool) -> None:
+        char, name = mackey.describe_key(keycode)
+        # 用虚拟键码做 id：按下 / 抬起拿到同一个值，不受 Shift 大小写影响
+        dispatch(
+            f"vk{keycode}", pressed,
+            side_for(char=char, name=name), cap_for(char=char, name=name),
+        )
+
+    tap = mackey.MacKeyTap(on_key)
+    if not tap.start():
+        _LAST_KEY_DIAG = f"CGEventTapCreate 失败：{tap.error}"
+        print(f"[Peko] 键盘监听启动失败: {tap.error}")
+        return ""
+    # 句柄挂在 controller 上，给 _stop_key_listener 用
+    ctrl._key_handle = tap
+    ctrl._key_backend = "cgtap"
+    print("[Peko] 键盘监听已启动，后端=cgtap")
+    return "cgtap"
 
 
 def _start_key_listener(ctrl: BongoController) -> str:
     """接管全局键盘，返回实际用的后端名。
 
-    pynput 是首选（跨平台），没装或没权限时退回 keyboard 库——和 main.py
-    里 L+Enter 的降级顺序保持一致，别让没装 pynput 的机器直接看不到效果。
+    mac 走 ctypes 直连系统（见 _start_mac_key_tap）；其余平台首选 pynput，
+    没装或没权限时退回 keyboard 库——和 main.py 里 L+Enter 的降级顺序保持一致，
+    别让没装 pynput 的机器直接看不到效果。
     """
     global _LAST_KEY_DIAG
     _LAST_KEY_DIAG = ""
@@ -2097,16 +2113,12 @@ def _start_key_listener(ctrl: BongoController) -> str:
             Q_ARG(str, hint or ""), Q_ARG(str, cap or ""),
         )
 
+    if sys.platform == "darwin":
+        return _start_mac_key_tap(ctrl, dispatch)
+
     try:
         from pynput import keyboard as pynput_keyboard
         print("[Peko] import pynput.keyboard OK")
-
-        # macOS：没授权就别起监听。tap 建不起来时 pynput 不抛异常、也不
-        # 给事件，静默失败最难排查，不如在这里直接判定「拿不到」。
-        if not _mac_keyboard_trusted():
-            _LAST_KEY_DIAG = "CGPreflightListenEventAccess() 返回 False（系统未授予输入监控）"
-            print("[Peko] _mac_keyboard_trusted() = False，判定拿不到全局键盘")
-            return ""
 
         def handler(pressed: bool):
             def cb(key):
@@ -2167,6 +2179,8 @@ def _stop_key_listener(ctrl: BongoController) -> None:
             import keyboard as kb
 
             kb.unhook(handle)
+        elif backend == "cgtap":
+            handle.stop()
         else:
             handle.stop()
             handle.join(timeout=1.0)
