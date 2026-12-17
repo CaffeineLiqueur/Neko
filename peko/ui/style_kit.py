@@ -47,44 +47,69 @@ def app_font(size: int = 14, bold: bool = False):
     return QFont(font_family(), size, weight)
 
 
+def tint(hex_color: str, alpha: float) -> str:
+    """把 #rrggbb 调成半透明 rgba，用于悬停底色这类「淡淡一层」的效果。"""
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha})"
+
+
 def menu_qss() -> str:
-    """托盘 / Dock 菜单样式：按当前外观主题的 UI 色板生成（暖色圆角）。"""
+    """托盘 / Dock 菜单样式：按当前外观主题的 UI 色板生成。
+
+    结构参考 KuroCat：顶部一行不可点的状态文字（item:disabled），
+    下面是紧凑的操作项。悬停用主题色的淡底，不再用边框色——那样几乎看不出高亮。
+    """
     ui = palette()
     return f"""
     QMenu {{
-        background-color: {ui['bg']};
+        background-color: {ui['card']};
         border: 1px solid {ui['border']};
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 6px 0;
-        min-width: 160px;
+        min-width: 196px;
+        font-family: '{font_family()}';
     }}
     QMenu::item {{
-        padding: 8px 24px 8px 16px;
+        padding: 7px 30px 7px 16px;
+        margin: 1px 6px;
+        border-radius: 6px;
         font-size: 13px;
         color: {ui['ink']};
     }}
     QMenu::item:selected {{
-        background-color: {ui['border']};
+        background-color: {tint(ui['accent'], 0.2)};
         color: {ui['ink']};
     }}
     QMenu::item:disabled {{
         color: {ui['ink_soft']};
+        font-size: 12px;
+        padding: 8px 16px 6px 16px;
     }}
     QMenu::separator {{
         height: 1px;
         background-color: {ui['border']};
-        margin: 4px 12px;
+        margin: 5px 10px;
     }}
     QMenu::indicator {{
         width: 14px;
         height: 14px;
-        border-radius: 3px;
+        border-radius: 4px;
         border: 1px solid {ui['accent']};
         background-color: {ui['card']};
-        margin-left: 8px;
+        margin-left: 6px;
+    }}
+    QMenu::indicator:non-exclusive:unchecked {{
+        border-color: {ui['border']};
+    }}
+    QMenu::indicator:non-exclusive:unchecked:hover {{
+        border-color: {ui['accent']};
     }}
     QMenu::indicator:checked {{
         background-color: {ui['accent']};
+    }}
+    QMenu::right-arrow {{
+        padding-right: 14px;
     }}
 """
 

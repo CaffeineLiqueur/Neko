@@ -43,13 +43,12 @@ def _menu_style() -> str:
 #   ("sep",)
 #   ("submenu", 显示名, 填充方法名或 None, (托盘属性, Dock属性))
 _MENU_SPEC = (
-    ("action", "_show_action"),
-    ("action", "_hide_action"),
+    ("action", "_status_action"),  # 顶部状态行，不可点
+    ("sep",),
+    ("action", "_toggle_visible_action"),
     ("action", "_talk_action"),
     ("sep",),
     ("action", "_comfort_action"),
-    ("action", "_weather_action"),
-    ("action", "_weather_city_action"),
     ("action", "_destroy_file_action"),
     ("submenu", "模式", None, ("_mode_menu", "_dock_mode_menu")),
     ("submenu", "召唤跟班", "_fill_follower_menu", ("_follower_menu", "_dock_follower_menu")),
@@ -166,24 +165,21 @@ class TrayIcon:
         """托盘菜单：高频操作 + 常用功能（安慰/摧毁/模式）+ 设置入口。"""
         menu = QMenu()
         menu.setStyleSheet(_menu_style())
-        menu.setMinimumWidth(180)
+        menu.setMinimumWidth(200)
 
-        self._show_action = QAction("显示桌宠", self.app)
-        self._hide_action = QAction("隐藏桌宠", self.app)
+        # 顶部状态行（不可点）：宠物名 + 当前模式，参考 KuroCat 菜单的状态头
+        self._status_action = QAction("", self.app)
+        self._status_action.setEnabled(False)
+        self._toggle_visible_action = QAction("隐藏桌宠", self.app)
         self._talk_action = QAction("与宠物对话", self.app)
         self._comfort_action = QAction("安慰我", self.app)
-        self._weather_action = QAction("查看天气", self.app)
-        self._weather_city_action = QAction("查询城市天气…", self.app)
         self._destroy_file_action = QAction("摧毁文件…", self.app)
         self._settings_action = QAction("设置…", self.app)
         self._exit_action = QAction("退出", self.app)
 
-        self._show_action.triggered.connect(self._on_show_pets)
-        self._hide_action.triggered.connect(self._on_hide_pets)
+        self._toggle_visible_action.triggered.connect(self._on_toggle_visible)
         self._talk_action.triggered.connect(lambda: self.registry.current().show_custom_input_dialog() if self.registry else None)
         self._comfort_action.triggered.connect(self._on_comfort)
-        self._weather_action.triggered.connect(self._on_weather)
-        self._weather_city_action.triggered.connect(self._on_weather_city)
         self._destroy_file_action.triggered.connect(self._on_destroy_file)
         self._settings_action.triggered.connect(self.open_settings)
         self._exit_action.triggered.connect(self.exit_app)
@@ -228,6 +224,41 @@ class TrayIcon:
         self.refresh_theme()
         self._update_follower_menu()
         self._update_mode_actions_checked()
+        self._update_status_actions()
+
+    def _current_mode_label(self) -> str:
+        """当前模式的中文名，给菜单顶部状态行用。"""
+        if getattr(self, "_bongo_mode_action", None) is not None and self._bongo_mode_action.isChecked():
+            return "敲键盘模式"
+        if len(getattr(self, "clone_pets", []) or []) > 0:
+            return "分身模式"
+        pet = self.registry.current() if self.registry else None
+        if pet is not None:
+            if getattr(pet, "follow_mouse_mode", False):
+                return "跟随鼠标"
+            if getattr(pet, "control_mode", False):
+                return "操控模式"
+        return "自动模式"
+
+    def _any_pet_visible(self) -> bool:
+        return any(p.isVisible() for p in self._all_pets())
+
+    def _update_status_actions(self) -> None:
+        """打开菜单时刷新状态行和「显示/隐藏」那一项的文字。"""
+        pet = self.registry.current() if self.registry else None
+        name = ""
+        try:
+            name = (pet.pet_package.get("name") or "").strip() if pet is not None else ""
+        except Exception:
+            name = ""
+        self._status_action.setText(f"{'● ' if self._any_pet_visible() else '○ '}{name or 'Peko'} · {self._current_mode_label()}")
+        self._toggle_visible_action.setText("隐藏桌宠" if self._any_pet_visible() else "显示桌宠")
+
+    def _on_toggle_visible(self) -> None:
+        if self._any_pet_visible():
+            self._on_hide_pets()
+        else:
+            self._on_show_pets()
 
     def _install_macos_dock_menu(self) -> None:
         """Dock 图标菜单：与托盘同源（_MENU_SPEC），仅挂载方式不同。Qt 文档：setAsDockMenu 仅 macOS。"""
