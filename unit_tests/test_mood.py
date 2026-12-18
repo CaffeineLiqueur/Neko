@@ -11,8 +11,42 @@ from peko.core.mood import (
     MoodStore,
     apply_interaction,
     expand_action_pool_by_mood,
+    recommend_interaction,
     refresh_snapshot,
 )
+
+
+class RecommendInteractionTests(unittest.TestCase):
+    def _snapshot(self, **overrides) -> MoodSnapshot:
+        now = datetime.now()
+        base = {
+            "pet_id": "hamster",
+            "mood_score": 70,
+            "satiety": 60,
+            "energy": 70,
+            "daily_interactions": 3,
+            "updated_at": now.isoformat(timespec="seconds"),
+            "daily_date": now.date().isoformat(),
+        }
+        base.update(overrides)
+        return MoodSnapshot(**base)
+
+    def test_hungry_prefers_snack_and_tired_prefers_rest(self):
+        self.assertEqual(recommend_interaction(self._snapshot(satiety=30))["id"], "snack")
+        # 又饿又累时先补更缺的：精力 20 比饱食 30 更急
+        self.assertEqual(recommend_interaction(self._snapshot(satiety=30, energy=20))["id"], "rest")
+        self.assertEqual(recommend_interaction(self._snapshot(satiety=20, energy=30))["id"], "snack")
+
+    def test_low_mood_prefers_pet_and_play_when_idle_enough(self):
+        self.assertEqual(recommend_interaction(self._snapshot(mood_score=40))["id"], "pet")
+        self.assertEqual(recommend_interaction(self._snapshot(daily_interactions=0, energy=80))["id"], "play")
+        self.assertEqual(recommend_interaction(self._snapshot(daily_interactions=0, energy=50))["id"], "praise")
+
+    def test_falls_back_to_available_option_and_exposes_reason(self):
+        result = recommend_interaction(self._snapshot(satiety=10), available_ids=["chat", "rest"])
+        self.assertEqual(result["id"], "chat")
+        self.assertIn("聊聊天", result["reason"])
+        self.assertEqual(recommend_interaction(self._snapshot(), available_ids=[])["id"], "chat")
 
 
 class MoodLogicTests(unittest.TestCase):

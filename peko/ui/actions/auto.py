@@ -31,7 +31,8 @@ class AutoActions:
             self.state_timer.setInterval(remaining)
             self.state_timer.start()
             return
-        if self.pet.current_state == "dragged":
+        # 正被拖着时不要抢状态，只按默认间隔排下一次；松手后 _resume_after_drag 会重新调度
+        if self.pet.current_state == "dragged" and not self.pet.is_dragging():
             self.pet.current_state = "stand"
             self.pet.current_frame_index = 0
         cfg = self.pet._get_effective_state_config(self.pet.current_state)

@@ -18,11 +18,6 @@
         "resource/stand/0-3.png"
     ]
     },
-    "stand_1": {
-      "frames": [
-        "resource/stand/1.png"
-    ]
-    },
     "walk_left": {
       "frames": [
         "resource/walk_left/0.png",

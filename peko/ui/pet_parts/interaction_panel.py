@@ -40,6 +40,7 @@ class InteractionPanelMixin:
 
             self._interaction_panel = MoodDialog(self, self._mood_engine.get_interaction_options())
             self._interaction_panel.interactionRequested.connect(self.apply_mood_interaction)
+            self._interaction_panel.funRequested.connect(self.apply_fun_action)
         self._refresh_interaction_panel()
         return self._interaction_panel
 
@@ -53,6 +54,10 @@ class InteractionPanelMixin:
             self.update_bubble("切回自动模式后再来互动吧。", duration=2200)
             return
         panel = self._get_interaction_panel()
+        # 头像用 BB 鼠此刻的画面，面板像是从它身上「说」出来的
+        current = self.label.pixmap()
+        if current is not None and not current.isNull():
+            panel.set_pet_avatar(current)
         if global_pos is None:
             global_pos = self.mapToGlobal(self.rect().center())
         pet_origin = self.mapToGlobal(self.rect().topLeft())
@@ -172,6 +177,21 @@ class InteractionPanelMixin:
 
     def get_chat_context(self) -> str:
         return self._mood_engine.get_chat_context(self._pet_display_name())
+
+    FUN_ACTIONS = ("jump", "lap")
+
+    def apply_fun_action(self, action_id: str) -> None:
+        """「玩一玩」：不涉及任何数值，关掉面板让用户看宠物表演。"""
+        if action_id not in self.FUN_ACTIONS:
+            return
+        self._close_interaction_panel()
+        if self.is_fun_action_running():
+            self.update_bubble("还在玩呢，等我一下！", duration=1600)
+            return
+        if action_id == "jump":
+            self.fun_jump()
+        else:
+            self.fun_run_lap()
 
     def apply_mood_interaction(self, interaction_id: str) -> None:
         outcome = self._mood_engine.apply_interaction(interaction_id, self._available_states())

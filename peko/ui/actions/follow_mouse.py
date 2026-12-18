@@ -1,14 +1,13 @@
 """
 跟随鼠标模式：宠物自动朝鼠标方向移动，复用 walk_up/down/left/right 动画表现朝向。
-位移为每帧沿直线向光标逼近（xy 同时移动），不再只走单轴。
+朝向动画每帧在这里更新；位移为沿直线向光标逼近（xy 同时移动），
+由 pet 的流畅移动定时器按固定频率完成。
 支持扩展：当与鼠标距离小于阈值时视为「抓到鼠标」，可触发指定动作（如 wave）。
 """
-import math
-from typing import TYPE_CHECKING, Any, Dict
+from typing import TYPE_CHECKING, Any
 
 from PyQt5.QtCore import QTimer
 from PyQt5.QtGui import QCursor
-from PyQt5.QtWidgets import QApplication
 
 if TYPE_CHECKING:
     from ..pet import DesktopPet
@@ -21,7 +20,7 @@ ON_CATCH_ACTION_DEFAULT = "wave"
 ON_CATCH_DURATION_MS_DEFAULT = 2000
 
 
-def _get_follow_mouse_config(pet: "DesktopPet") -> Dict[str, Any]:
+def _get_follow_mouse_config(pet: "DesktopPet") -> dict[str, Any]:
     """从宠物配置读取 interactionModes.follow_mouse，供扩展。"""
     modes = (pet.pet_package or {}).get("interactionModes") or {}
     return modes.get("follow_mouse") or {}
@@ -37,7 +36,7 @@ class FollowMouseActions:
         self._catch_timer.setSingleShot(True)
         self._catch_timer.timeout.connect(self._on_catch_end)
 
-    def _config(self) -> Dict[str, Any]:
+    def _config(self) -> dict[str, Any]:
         cfg = _get_follow_mouse_config(self.pet)
         move_speed = cfg.get("moveSpeed")
         frame_rate = cfg.get("frameRate")
@@ -73,12 +72,17 @@ class FollowMouseActions:
         """抓到动作播放结束，恢复跟随。"""
         self._catching = False
 
+    def is_catching(self) -> bool:
+        """正在播放「抓到鼠标」的动作（此时不移动）。"""
+        return self._catching
+
     def update_direction_to_cursor(self) -> None:
         """
         根据当前光标位置设置行走朝向（动画）并沿直线朝光标移动（xy 同时位移）。
         由 pet.next_frame() 在 follow_mouse_mode 下每帧调用。
         """
-        if self._catching:
+        # 正被用户拖着时不跟随、不触发「抓到鼠标」，否则拖拽动画会被顶掉、还会和拖动打架
+        if self._catching or self.pet.is_dragging():
             return
         cursor_pos = QCursor.pos()
         pet_center = self.pet.mapToGlobal(self.pet.rect().center())
@@ -90,7 +94,7 @@ class FollowMouseActions:
         if dist_sq < radius * radius:
             # 抓到鼠标：播放配置的互动动作
             action = cfg["onCatchAction"]
-            if action in self.pet.animations and self.pet.animations[action]:
+            if self.pet.animations.get(action):
                 self._catching = True
                 self.pet.current_state = action
                 self.pet.current_frame_index = 0
@@ -112,26 +116,4 @@ class FollowMouseActions:
             state = "stand"
         self.pet.current_state = state
         self.pet._apply_state_frame_rate()
-
-        # 沿直线朝光标移动：每帧 xy 同时逼近，步长不超过 move_speed
-        if state == "stand":
-            return
-        distance = math.sqrt(dx * dx + dy * dy)
-        if distance <= 0:
-            return
-        speed = cfg.get("moveSpeed")
-        if speed is None:
-            state_cfg = self.pet._state_config.get(state, {})
-            speed = state_cfg.get("moveSpeed", self.pet.move_speed)
-        else:
-            speed = int(speed)
-        step_len = min(speed, distance)
-        step_x = (dx / distance) * step_len
-        step_y = (dy / distance) * step_len
-        new_x = self.pet.x() + int(round(step_x))
-        new_y = self.pet.y() + int(round(step_y))
-        screen = QApplication.desktop().screenGeometry()
-        new_x = max(0, min(new_x, screen.width() - self.pet.width()))
-        new_y = max(0, min(new_y, screen.height() - self.pet.height()))
-        self.pet.move(new_x, new_y)
-        self.pet._position_bubble_window()
+        # 位置由 pet 的流畅移动定时器（_current_motion）负责，这里只决定朝向动画

@@ -294,6 +294,34 @@ def get_daily_hint(snapshot: MoodSnapshot) -> str:
     return "今天已经被你照顾得很好啦。"
 
 
+def recommend_interaction(snapshot: MoodSnapshot, available_ids: Sequence[str] = ()) -> Dict[str, str]:
+    """按当前状态挑一个最合适的互动和第一人称的理由；可用列表里没有就退回第一个可用的。"""
+    current = refresh_snapshot(snapshot)
+    if current.satiety < 45 or current.energy < 45:
+        # 又饿又累时，先补更缺的那一项
+        if current.energy < current.satiety:
+            preferred, reason = "rest", "有点没电了，想歇一会儿"
+        else:
+            preferred, reason = "snack", "肚子有点饿了，想吃口点心"
+    elif current.mood_score < 55:
+        preferred, reason = "pet", "心情不太好，想被摸摸头"
+    elif current.daily_interactions < 3 and current.energy >= 60:
+        preferred, reason = "play", "精神还很多，陪我玩一会儿嘛"
+    elif current.daily_interactions < 3:
+        preferred, reason = "praise", "今天想被夸一夸"
+    else:
+        preferred, reason = "chat", "想听你说说话"
+
+    available = [item for item in available_ids if item in INTERACTION_DEFS]
+    if available and preferred not in available:
+        preferred = available[0]
+        reason = f"陪我{INTERACTION_DEFS[preferred]['label']}"
+    cfg = INTERACTION_DEFS.get(preferred)
+    if not cfg:
+        return {}
+    return {"id": preferred, "label": cfg["label"], "reason": reason}
+
+
 def build_view(snapshot: MoodSnapshot, pet_name: str = "") -> Dict[str, Any]:
     current = refresh_snapshot(snapshot)
     action_id = current.last_interaction
@@ -311,6 +339,7 @@ def build_view(snapshot: MoodSnapshot, pet_name: str = "") -> Dict[str, Any]:
         "satiety_label": get_satiety_label(current.satiety),
         "energy": current.energy,
         "energy_label": get_energy_label(current.energy),
+        "recommend": recommend_interaction(current),
     }
 
 

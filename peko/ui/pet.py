@@ -9,7 +9,7 @@ import sys
 from typing import Any, Dict, Optional, Tuple
 
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot, pyqtSignal, QDateTime, QRect, QPoint, QPropertyAnimation, QParallelAnimationGroup, QEasingCurve
-from PyQt5.QtGui import QPixmap, QFont
+from PyQt5.QtGui import QPixmap, QPixmapCache, QFont, QCursor
 from PyQt5.QtWidgets import (
     QLabel, QWidget, QApplication, QGraphicsOpacityEffect, QFrame,
     QVBoxLayout, QHBoxLayout, QGridLayout, QLineEdit, QPushButton,
@@ -25,6 +25,8 @@ from .pet_parts.bubble_style import (
 from .pet_parts.bubbles import BubbleMixin
 from .pet_parts.comfort_flow import ComfortFlowMixin
 from .pet_parts.interaction_panel import InteractionPanelMixin
+from .pet_parts.body_motion import BodyMotionMixin
+from .pet_parts.fun_actions import FunActionsMixin
 from .pet_parts.sayings import SayingsMixin
 from .pet_parts.state_params import StateParamsMixin
 from .effects import EffectOverlay, EFFECTS
@@ -40,6 +42,22 @@ from .actions import (
 WINDOW_CONTROL_STATE = "window_control"
 WINDOW_CONTROL_REACH_THRESHOLD = 25
 
+# 帧缓存上限（KB）。每帧是按窗口大小缩放后的小图，BB 鼠一百来帧约十几 MB
+FRAME_CACHE_LIMIT_KB = 64 * 1024
+
+# 流畅移动：位置更新频率，与动画帧率解耦（动画 7fps 时位置仍是每秒约 60 次）
+MOVE_TICK_MS = 16
+# 在「每帧像素 × 帧率」的基础上再加快一点，手感更跟手
+MOVE_SPEED_GAIN = 1.6
+
+
+def movement_velocity(speed_per_frame: float, fps: float) -> float:
+    """把「每动画帧移动多少像素」换算成「每秒移动多少像素」。"""
+    return max(0.0, float(speed_per_frame)) * max(1.0, float(fps))
+
+
+def frame_cache_key(path: str, width: int, height: int, keep_aspect: bool) -> str:
+    return f"{path}|{width}x{height}|{int(keep_aspect)}"
 
 
 
@@ -49,7 +67,8 @@ WINDOW_CONTROL_REACH_THRESHOLD = 25
 
 
 
-class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, InteractionPanelMixin, QWidget):
+
+class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, InteractionPanelMixin, BodyMotionMixin, FunActionsMixin, QWidget):
     """
     桌宠窗口。动作与聊天委托给 actions 与 chat 模块。
     """
@@ -253,6 +272,18 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
         self.label.setScaledContents(False)
         # 帧比窗口小的时候（天气动图等比缩放后）居中，不要贴左上角
         self.label.setAlignment(Qt.AlignCenter)
+        self._init_body_motion()
+        self._init_fun_actions()
+        QPixmapCache.setCacheLimit(FRAME_CACHE_LIMIT_KB)
+
+        # 流畅移动定时器：走路时按固定频率挪动位置
+        self._move_timer = QTimer(self)
+        self._move_timer.setTimerType(Qt.PreciseTimer)
+        self._move_timer.setInterval(MOVE_TICK_MS)
+        self._move_timer.timeout.connect(self._smooth_move_tick)
+        self._move_last_ms = 0
+        self._move_carry_x = 0.0
+        self._move_carry_y = 0.0
 
         # macOS 可见性守卫：切换桌面/Space 或系统隐藏后自动恢复显示
         # 防止切桌面后宠物"消失"的问题
@@ -534,10 +565,31 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
             return
         self.current_frame_index = (self.current_frame_index + 1) % len(frames)
         self.update_frame()
-        if self.current_state in STANDARD_MOVEMENT_STATES and not self.follow_mouse_mode:
-            self.update_position()
-        elif self.current_state == WINDOW_CONTROL_STATE and not getattr(self, "clone_mode", False):
+        # 移动由 _smooth_move_tick 按固定频率处理，不再跟着动画帧一跳一跳
+        if self.current_state == WINDOW_CONTROL_STATE and not getattr(self, "clone_mode", False):
             self._update_window_control_position()
+
+    def _scaled_frame_pixmap(self, path: str, keep_aspect: bool) -> QPixmap:
+        """取一帧并缩放到窗口大小。同一张图只解码一次，之后从缓存取。"""
+        key = None
+        if self.current_state != WEATHER_STATE:
+            # 天气帧会被程序重新生成，同一路径内容会变，不缓存
+            key = frame_cache_key(path, self.width(), self.height(), keep_aspect)
+            found = QPixmapCache.find(key)
+            pixmap = found[1] if isinstance(found, tuple) else found
+            if pixmap is not None and not pixmap.isNull():
+                return pixmap
+        pixmap = QPixmap(path)
+        if pixmap.isNull():
+            return pixmap
+        if keep_aspect:
+            pixmap = pixmap.scaled(self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        else:
+            # 保持原来的铺满窗口，只把缩放算法换成平滑的
+            pixmap = pixmap.scaled(self.width(), self.height(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        if key is not None:
+            QPixmapCache.insert(key, pixmap)
+        return pixmap
 
     def update_frame(self):
         frames = self.animations.get(self.current_state)
@@ -551,7 +603,10 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
         if not frames:
             return
         frame_path = frames[self.current_frame_index % len(frames)]
-        pixmap = QPixmap(frame_path)
+        keep_aspect = self.current_state == WEATHER_STATE
+        pixmap = self._fun_frame_pixmap(frame_path, keep_aspect)
+        if pixmap is None:
+            pixmap = self._scaled_frame_pixmap(frame_path, keep_aspect)
         if pixmap.isNull():
             print(f"[Peko] 无法加载帧: {frame_path}")
             stand_frames = self.animations.get("stand") or []
@@ -561,51 +616,99 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
                 if not fallback_pixmap.isNull():
                     self.label.setPixmap(fallback_pixmap.scaled(self.width(), self.height()))
             return
-        if self.current_state == WEATHER_STATE:
-            # 天气动图是正方形素材，窗口不是正方形时按短边等比缩 + 居中，
-            # 别跟着窗口一起拉扁
-            scaled_pixmap = pixmap.scaled(self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        else:
-            scaled_pixmap = pixmap.scaled(self.width(), self.height())
-        self.label.setPixmap(scaled_pixmap)
+        self.label.setPixmap(self._compose_body_frame(pixmap))
+        self._sync_smooth_move()
 
-    def update_position(self):
-        if getattr(self, "_exit_animating", False):
+    def _sync_smooth_move(self) -> None:
+        """处于会移动的状态就开启流畅移动定时器，否则停掉。"""
+        moving = (
+            self.current_state in STANDARD_MOVEMENT_STATES or self.current_state == WINDOW_CONTROL_STATE
+        ) and not getattr(self, "_exit_animating", False)
+        if moving and not self._move_timer.isActive():
+            self._move_last_ms = 0
+            self._move_carry_x = 0.0
+            self._move_carry_y = 0.0
+            self._move_timer.start()
+        elif not moving and self._move_timer.isActive():
+            self._move_timer.stop()
+
+    def _current_motion(self) -> Optional[Tuple[float, float, float, float]]:
+        """当前移动的（单位方向 x, y, 每帧像素, 帧率）；不动时返回 None。
+
+        三种移动都在这里算方向：操控/自动模式的四向行走、跟随鼠标朝光标直线逼近、
+        自动模式「走向屏幕四角」的动作。
+        """
+        state = self.current_state
+        fps = self._get_current_frame_rate()
+        if self.follow_mouse_mode and state in STANDARD_MOVEMENT_STATES and not self.is_dragging():
+            follower = getattr(self, "_follow_mouse_actions", None)
+            if follower is None or follower.is_catching():
+                return None
+            cursor = QCursor.pos()
+            center = self.mapToGlobal(self.rect().center())
+            dx = cursor.x() - center.x()
+            dy = cursor.y() - center.y()
+            distance = (dx * dx + dy * dy) ** 0.5
+            if distance <= 1.0:
+                return None
+            speed = getattr(self, "_follow_mouse_move_speed", None)
+            if speed is None:
+                cfg = self._state_config.get(state, {})
+                speed = cfg.get("moveSpeed") or self.move_speed
+            return dx / distance, dy / distance, speed, fps
+        if state == WINDOW_CONTROL_STATE and not getattr(self, "clone_mode", False):
+            target = getattr(self, "_window_control_target", None) or self._get_window_control_target()
+            self._window_control_target = target
+            dx = target[0] - self.x()
+            dy = target[1] - self.y()
+            distance = (dx * dx + dy * dy) ** 0.5
+            if distance <= WINDOW_CONTROL_REACH_THRESHOLD:
+                return None
+            cfg = self._state_config.get(state, {})
+            return dx / distance, dy / distance, cfg.get("moveSpeed") or self.move_speed, fps
+        if state not in STANDARD_MOVEMENT_STATES or self.follow_mouse_mode:
+            return None
+        cfg = self._state_config.get(state, {})
+        speed = cfg.get("moveSpeed")
+        speed = self.move_speed if speed is None else speed
+        if speed <= 0:
+            return None  # 显式设为 0 表示冻结位移（玩一玩时由动画驱动位置）
+        directions = {"walk_left": (-1.0, 0.0), "walk_right": (1.0, 0.0), "walk_up": (0.0, -1.0), "walk_down": (0.0, 1.0)}
+        vx, vy = directions[state]
+        return vx, vy, speed, fps
+
+    def _smooth_move_tick(self) -> None:
+        if getattr(self, "_exit_animating", False) or not self.isVisible():
+            self._move_timer.stop()
+            return
+        motion = self._current_motion()
+        if motion is None:
+            self._move_timer.stop()
+            return
+        vx, vy, speed, fps = motion
+        now = QDateTime.currentMSecsSinceEpoch()
+        if not self._move_last_ms:
+            self._move_last_ms = now
+            return
+        # 定时器偶尔会迟到，限制单次步长，避免卡顿后突然瞬移
+        dt = min(0.05, (now - self._move_last_ms) / 1000.0)
+        self._move_last_ms = now
+        step = movement_velocity(speed, fps) * MOVE_SPEED_GAIN * dt
+        # 累积到整像素再移动，低速度下也不会丢步
+        self._move_carry_x += vx * step
+        self._move_carry_y += vy * step
+        dx = int(self._move_carry_x)
+        dy = int(self._move_carry_y)
+        self._move_carry_x -= dx
+        self._move_carry_y -= dy
+        if dx == 0 and dy == 0:
             return
         x, y = self.x(), self.y()
-        # 分身模式：固定在任务栏上一行，只做水平位移
-        clone_mode = getattr(self, "clone_mode", False)
-        row_y = getattr(self, "clone_mode_row_y", None)
-        if clone_mode and row_y is not None:
-            y = row_y
-            if self.current_state == "walk_left":
-                cfg = self._state_config.get(self.current_state, {})
-                speed = cfg.get("moveSpeed", self.move_speed)
-                x -= speed
-            elif self.current_state == "walk_right":
-                cfg = self._state_config.get(self.current_state, {})
-                speed = cfg.get("moveSpeed", self.move_speed)
-                x += speed
-            screen_geometry = QApplication.desktop().screenGeometry()
-            x = max(0, min(x, screen_geometry.width() - self.width()))
-            self.move(x, y)
-            self._position_bubble_window()
-            return
-        if self.current_state not in STANDARD_MOVEMENT_STATES:
-            return
-        cfg = self._state_config.get(self.current_state, {})
-        speed = cfg.get("moveSpeed") if "moveSpeed" in cfg else self.move_speed
-        if self.current_state == "walk_left":
-            x -= speed
-        elif self.current_state == "walk_right":
-            x += speed
-        elif self.current_state == "walk_up":
-            y -= speed
-        elif self.current_state == "walk_down":
-            y += speed
+        if getattr(self, "clone_mode", False) and getattr(self, "clone_mode_row_y", None) is not None:
+            y = self.clone_mode_row_y
         screen_geometry = QApplication.desktop().screenGeometry()
-        x = max(0, min(x, screen_geometry.width() - self.width()))
-        y = max(0, min(y, screen_geometry.height() - self.height()))
+        x = max(0, min(x + dx, screen_geometry.width() - self.width()))
+        y = max(0, min(y + dy, screen_geometry.height() - self.height()))
         self.move(x, y)
         self._position_bubble_window()
 
@@ -625,17 +728,15 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
         return random.choice(corners)
 
     def _update_window_control_position(self) -> None:
-        """window_control 动作：朝目标角移动，到达后对前台窗口最小化/最大化并切回 stand。"""
+        """window_control 动作：检查是否到达目标角，到达后对前台窗口最小化/最大化并切回 stand。
+        移动本身由流畅移动定时器（_current_motion）完成，这里每帧只做到达判断。"""
         target = getattr(self, "_window_control_target", None)
         if target is None:
             self._window_control_target = self._get_window_control_target()
             target = self._window_control_target
         tx, ty = target
-        x, y = self.x(), self.y()
-        cfg = self._state_config.get(WINDOW_CONTROL_STATE, {})
-        speed = cfg.get("moveSpeed", self.move_speed)
-        dx = tx - x
-        dy = ty - y
+        dx = tx - self.x()
+        dy = ty - self.y()
         dist = (dx * dx + dy * dy) ** 0.5
         if dist <= WINDOW_CONTROL_REACH_THRESHOLD:
             self._do_window_control_action()
@@ -646,16 +747,6 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
             self.update_frame()
             if not self.control_mode and not self.follow_mouse_mode and hasattr(self, "_auto_actions"):
                 self._auto_actions.schedule_next()
-            return
-        if dist > 0:
-            step = min(speed, dist)
-            x = int(x + (dx / dist) * step)
-            y = int(y + (dy / dist) * step)
-        screen = QApplication.desktop().screenGeometry()
-        x = max(0, min(x, screen.width() - self.width()))
-        y = max(0, min(y, screen.height() - self.height()))
-        self.move(x, y)
-        self._position_bubble_window()
 
     def _do_window_control_action(self) -> None:
         """对当前前台窗口执行：最小化、最大化、或缩放（变大/变小）（仅 Windows）。"""
@@ -836,6 +927,7 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
             return
         if event.button() == Qt.LeftButton:
             self._close_interaction_panel()
+            self.cancel_fun_actions()  # 玩到一半被拖起就停下
             self._press_global_pos = event.globalPos()
             self.previous_state = self.current_state
             self.current_state = "dragged"
@@ -843,11 +935,15 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
             self.state_timer.stop()
             self._apply_state_frame_rate()
             self.mouse_drag_position = event.globalPos() - self.pos()
+            self._body_motion_grab(event.globalPos())
+            # 立即换成拖拽的第一帧，不等下一次换帧
+            self.update_frame()
             event.accept()
 
     def mouseMoveEvent(self, event):
         if event.buttons() == Qt.LeftButton:
             self.move(event.globalPos() - self.mouse_drag_position)
+            self._body_motion_drag(event.globalPos())
             self._position_bubble_window()
             event.accept()
 
@@ -897,6 +993,7 @@ class DesktopPet(BubbleMixin, ComfortFlowMixin, SayingsMixin, StateParamsMixin, 
                 self.current_state = self.previous_state
                 self.current_frame_index = 0
                 self._apply_state_frame_rate()
+                self._body_motion_land(event.globalPos())
                 QTimer.singleShot(10, self._resume_after_drag)
             event.accept()
 
